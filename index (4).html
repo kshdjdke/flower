@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>для тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#12040f;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Цветок из букв. Нажми, чтобы распустить заново"></canvas>
+<script>
+// Свой текст: поменяй здесь или добавь к ссылке ?t=люблю
+const WORD = (new URLSearchParams(location.search).get('t') || 'для тебя') + ' ';
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const c = document.getElementById('c'), x = c.getContext('2d');
+let W, H, S;
+function resize(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  c.width = W*d; c.height = H*d; x.setTransform(d,0,0,d,0,0);
+  S = Math.min(W*.44, H*.32);
+}
+addEventListener('resize', resize); resize();
+
+const pts = [], chars = [...WORD];
+let n = 0;
+// [лепестков, радиус, подъём кончика, поворот]
+[[3,.28,.62,0],[4,.45,.54,.7],[5,.66,.42,.2],[6,.85,.27,.9],[7,1.05,.1,.4]]
+.forEach(([count,len,lift,rot], layer) => {
+  for (let p=0;p<count;p++){
+    const base = rot + p/count*Math.PI*2;
+    for (let i=1;i<=13;i++){
+      const u = i/13;
+      for (let j=-7;j<=7;j++){
+        const v = j/7;
+        const spread = Math.sin(Math.PI*Math.min(u*.82,1)) * (Math.PI/count) * 1.35;
+        const edge = Math.abs(v)**4;
+        pts.push({
+          a: base + v*spread,
+          r: len*u*(1-.12*edge),
+          y: lift*u*u + .09*edge*u + .02*layer,
+          light: .25 + .5*u + (u>.9||Math.abs(j)===7 ? .25 : 0),
+          ch: chars[n++ % chars.length],
+          seed: Math.random()
+        });
+      }
+    }
+  }
+});
+
+let start = performance.now();
+c.addEventListener('pointerdown', () => {
+  start = performance.now();
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('soft');
+});
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = t => t<0?0 : t>1?1 : t*t*(3-2*t);
+const tilt = .92, ct = Math.cos(tilt), st = Math.sin(tilt);
+
+function frame(now){
+  const t = calm ? 8 : (now-start)/1000;
+  x.fillStyle = '#12040f'; x.fillRect(0,0,W,H);
+  const list = pts.map(p => {
+    const b = ease((t - .3 - p.r*1.2)/3);
+    const a = p.a + t*(calm?0:.25) + (1-b)*2.2;
+    const r = p.r*(.15+.85*b);
+    const y = p.y + (1-b)*p.r*.8;
+    const fly = 1-ease(t/1.6 - p.seed*.6);
+    const X = Math.cos(a)*r + Math.cos(p.seed*40)*fly*2;
+    const Z = Math.sin(a)*r;
+    const Y = y + Math.sin(p.seed*70)*fly*2;
+    return {X, Y: Z*ct - Y*st, D: Z*st + Y*ct, p};
+  }).sort((a,b) => a.D-b.D);
+
+  const size = Math.max(7, S*.055);
+  x.font = `700 ${size}px ui-monospace,Menlo,monospace`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const q of list){
+    const l = Math.min(1, q.p.light + q.D*.15);
+    x.fillStyle = `hsl(${328 + q.p.r*18} 90% ${18 + l*66}%)`;
+    x.fillText(q.p.ch, W/2 + q.X*S, H*.47 + q.Y*S);
+  }
+  x.fillStyle = `rgba(255,214,232,${ease((t-4)/2)})`;
+  x.font = `italic ${Math.max(22,S*.16)}px Georgia,serif`;
+  x.fillText(WORD.trim(), W/2, H*.47 + S*1.25);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
